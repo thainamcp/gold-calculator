@@ -1,0 +1,270 @@
+import SwiftUI
+import Charts
+
+struct HomeView: View {
+    @EnvironmentObject var appState: AppStateManager
+    @EnvironmentObject var goldManager: GoldManager
+    @EnvironmentObject var storeManager: StoreManager
+    
+    @State private var showingAddGold = false
+    @State private var selectedFilter: TimeFilter = .all
+    @State private var inputPriceString: String = ""
+    
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color.dynamicBackground.ignoresSafeArea()
+                
+                ScrollView {
+                    VStack(spacing: 24) {
+                        headerSection
+                        
+                        summarySection
+                        
+                        chartSection
+                        
+                        transactionsSection
+                    }
+                    .padding(.bottom, 100)
+                }
+                
+                // Floating Action Button
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button(action: {
+                            showingAddGold = true
+                        }) {
+                            Image(systemName: "plus")
+                                .font(.title)
+                                .foregroundColor(.white)
+                                .frame(width: 60, height: 60)
+                                .background(
+                                    Circle().fill(PastelColor.accent)
+                                        .shadow(color: PastelColor.accent.opacity(0.4), radius: 8, x: 0, y: 4)
+                                )
+                        }
+                        .padding(.trailing, 24)
+                        .padding(.bottom, 24)
+                    }
+                }
+            }
+            .navigationBarHidden(true)
+            .sheet(isPresented: $showingAddGold) {
+                AddGoldView()
+            }
+            .sheet(isPresented: $appState.shouldShowPaywall) {
+                PaywallView()
+            }
+        }
+        .onAppear {
+            appState.appEnteredHome()
+            inputPriceString = String(format: "%.0f", goldManager.currentPricePerChi)
+            if inputPriceString == "0" {
+                inputPriceString = ""
+            }
+        }
+        .alert("Current Gold Price", isPresented: $appState.shouldShowPricePrompt, actions: {
+            TextField("e.g. 7500000", text: $inputPriceString)
+                .keyboardType(.decimalPad)
+            Button("Save", action: {
+                if let price = Double(inputPriceString) {
+                    goldManager.currentPricePerChi = price
+                }
+            })
+            Button("Cancel", role: .cancel) { }
+        }, message: {
+            Text("Enter the current market price per Chỉ to see accurate profit and loss.")
+        })
+    }
+    
+    // MARK: - Sections
+    
+    private var headerSection: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text("Gold Calculator")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                Text("Your Portfolio")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
+            
+            if !storeManager.isPremium {
+                Button(action: {
+                    appState.shouldShowPaywall = true
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "crown.fill")
+                        Text("PREMIUM")
+                    }
+                    .font(.caption.bold())
+                    .foregroundColor(.yellow)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.yellow.opacity(0.2))
+                    .cornerRadius(12)
+                }
+            }
+            
+            Button(action: {
+                // Open Settings (Placeholder)
+            }) {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                    .padding(8)
+                    .background(Circle().fill(Color.dynamicSurface))
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 16)
+    }
+    
+    private var summarySection: some View {
+        HStack(spacing: 16) {
+            // Total Gold
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: "cube.fill")
+                        .foregroundColor(PastelColor.accent)
+                    Text("Total Gold")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                Text("\(goldManager.totalGoldInChi, specifier: "%.1f") Chỉ")
+                    .font(.title2.bold())
+                    .minimumScaleFactor(0.5)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .glassCardStyle()
+            
+            // Profit / Loss
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: goldManager.totalProfitOrLoss >= 0 ? "arrow.up.right" : "arrow.down.right")
+                        .foregroundColor(goldManager.totalProfitOrLoss >= 0 ? .green : .red)
+                    Text("P / L")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                Text(currencyFormatter.string(from: NSNumber(value: abs(goldManager.totalProfitOrLoss))) ?? "0")
+                    .font(.title2.bold())
+                    .minimumScaleFactor(0.5)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .glassCardStyle()
+        }
+        .padding(.horizontal)
+    }
+    
+    private var chartSection: some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Text("Growth Over Time")
+                    .font(.headline)
+                Spacer()
+                
+                // Time Filters
+                HStack {
+                    ForEach(TimeFilter.allCases) { filter in
+                        Text(filter.rawValue)
+                            .font(.caption)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(selectedFilter == filter ? PastelColor.accent : Color.clear)
+                            .foregroundColor(selectedFilter == filter ? .white : .secondary)
+                            .cornerRadius(8)
+                            .onTapGesture {
+                                withAnimation {
+                                    selectedFilter = filter
+                                }
+                            }
+                    }
+                }
+            }
+            .padding(.horizontal)
+            
+            let dataPoints = goldManager.accumulatedData(for: selectedFilter)
+            
+            if dataPoints.isEmpty {
+                VStack {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.largeTitle)
+                        .foregroundColor(.gray.opacity(0.3))
+                        .padding(.bottom, 8)
+                    Text("No transactions in this period.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 200)
+                .glassCardStyle()
+                .padding(.horizontal)
+            } else {
+                Chart {
+                    ForEach(dataPoints, id: \.date) { item in
+                        LineMark(
+                            x: .value("Date", item.date),
+                            y: .value("Chỉ", item.accumulatedChi)
+                        )
+                        .foregroundStyle(PastelColor.accent.gradient)
+                        .interpolationMethod(.monotone)
+                        
+                        AreaMark(
+                            x: .value("Date", item.date),
+                            y: .value("Chỉ", item.accumulatedChi)
+                        )
+                        .foregroundStyle(
+                            LinearGradient(
+                                gradient: Gradient(colors: [PastelColor.accent.opacity(0.4), Color.clear]),
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .interpolationMethod(.monotone)
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(stroke: StrokeStyle(lineWidth: 0))
+                }
+                .frame(height: 200)
+                .padding()
+                .glassCardStyle()
+                .padding(.horizontal)
+            }
+        }
+    }
+    
+    private var transactionsSection: some View {
+        VStack(alignment: .leading) {
+            Text("Recent Transactions")
+                .font(.headline)
+                .padding(.horizontal)
+            
+            if goldManager.transactions.isEmpty {
+                Text("Tap the + button to add your first gold purchase.")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .frame(maxWidth: .infinity)
+            } else {
+                ForEach(goldManager.transactions.sorted(by: { $0.purchaseDate > $1.purchaseDate })) { transaction in
+                    TransactionCell(
+                        transaction: transaction,
+                        profitLoss: transaction.profitLoss(currentPricePerChi: goldManager.currentPricePerChi)
+                    )
+                    // Added a delete action placeholder or gesture swipe
+                }
+            }
+        }
+    }
+}
