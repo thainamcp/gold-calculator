@@ -286,7 +286,7 @@ struct HomeView: View {
     }
     
     private var transactionsSection: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Recent Transactions")
                 .font(.headline)
                 .padding(.horizontal)
@@ -300,12 +300,84 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity)
             } else {
                 ForEach(goldManager.transactions.sorted(by: { $0.purchaseDate > $1.purchaseDate })) { transaction in
-                    TransactionCell(
+                    SwipeableTransactionCell(
                         transaction: transaction,
-                        profitLoss: transaction.profitLoss(currentPricePerChi: goldManager.currentPricePerChi)
+                        profitLoss: transaction.profitLoss(currentPricePerChi: goldManager.currentPricePerChi),
+                        onDelete: {
+                            goldManager.deleteTransaction(transaction)
+                        }
                     )
-                    // Added a delete action placeholder or gesture swipe
                 }
+            }
+        }
+    }
+}
+
+struct SwipeableTransactionCell: View {
+    let transaction: GoldTransaction
+    let profitLoss: Double
+    let onDelete: () -> Void
+    
+    @State private var offset: CGFloat = 0
+    @State private var isDeleted = false
+    
+    var body: some View {
+        if !isDeleted {
+            ZStack(alignment: .trailing) {
+                // Delete background
+                ZStack(alignment: .trailing) {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(Color.red)
+                    
+                    Image(systemName: "trash")
+                        .foregroundColor(.white)
+                        .font(.title2)
+                        .padding(.trailing, 24)
+                }
+                .padding(.horizontal)
+                .onTapGesture {
+                    delete()
+                }
+                
+                // Foreground cell
+                TransactionCell(transaction: transaction, profitLoss: profitLoss)
+                    .padding(.horizontal)
+                    .offset(x: offset)
+                    .gesture(
+                        DragGesture()
+                            .onChanged { gesture in
+                                if gesture.translation.width < 0 {
+                                    offset = gesture.translation.width
+                                }
+                            }
+                            .onEnded { gesture in
+                                if gesture.translation.width < -100 {
+                                    delete()
+                                } else if offset < -80 {
+                                    withAnimation(.spring()) {
+                                        offset = -80
+                                    }
+                                } else {
+                                    withAnimation(.spring()) {
+                                        offset = 0
+                                    }
+                                }
+                            }
+                    )
+            }
+        }
+    }
+    
+    private func delete() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            offset = -UIScreen.main.bounds.width
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation {
+                isDeleted = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                onDelete()
             }
         }
     }
