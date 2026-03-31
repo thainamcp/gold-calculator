@@ -9,6 +9,29 @@ struct AddGoldView: View {
     @State private var purchaseDate: Date = Date()
     @State private var purchasePricePerChiString: String = ""
     
+    // Binding for formatting numbers on the fly
+    private var formattedPriceBinding: Binding<String> {
+        Binding<String>(
+            get: { self.purchasePricePerChiString },
+            set: { newValue in
+                let unformatted = newValue.replacingOccurrences(of: ",", with: "")
+                if let number = Double(unformatted) {
+                    let formatter = NumberFormatter()
+                    formatter.numberStyle = .decimal
+                    formatter.maximumFractionDigits = 0
+                    self.purchasePricePerChiString = formatter.string(from: NSNumber(value: number)) ?? ""
+                } else if newValue.isEmpty {
+                    self.purchasePricePerChiString = ""
+                }
+            }
+        )
+    }
+    
+    private var rawPurchasePrice: Double? {
+        let unformatted = purchasePricePerChiString.replacingOccurrences(of: ",", with: "")
+        return Double(unformatted)
+    }
+    
     var body: some View {
         NavigationStack {
             Form {
@@ -34,7 +57,7 @@ struct AddGoldView: View {
                         Text("Purchase Price (per Chỉ)")
                             .font(.caption)
                             .foregroundColor(.secondary)
-                        TextField("e.g. 7500000", text: $purchasePricePerChiString)
+                        TextField("e.g. 7,500,000", text: formattedPriceBinding)
                             .keyboardType(.decimalPad)
                             .padding(.vertical, 4)
                     }
@@ -54,7 +77,7 @@ struct AddGoldView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
                 .padding(.top, 16)
-                .disabled(Double(purchasePricePerChiString) == nil)
+                .disabled(rawPurchasePrice == nil)
             }
             .navigationTitle("Add Gold")
             .navigationBarTitleDisplayMode(.inline)
@@ -69,7 +92,7 @@ struct AddGoldView: View {
     }
     
     private func saveTransaction() {
-        guard let pricePerChi = Double(purchasePricePerChiString) else { return }
+        guard let pricePerChi = rawPurchasePrice else { return }
         
         goldManager.addTransaction(
             quantity: quantity,

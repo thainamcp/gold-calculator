@@ -10,6 +10,24 @@ struct HomeView: View {
     @State private var selectedFilter: TimeFilter = .all
     @State private var inputPriceString: String = ""
     
+    // Binding for formatting numbers on the fly
+    private var formattedPriceBinding: Binding<String> {
+        Binding<String>(
+            get: { self.inputPriceString },
+            set: { newValue in
+                let unformatted = newValue.replacingOccurrences(of: ",", with: "")
+                if let number = Double(unformatted) {
+                    let formatter = NumberFormatter()
+                    formatter.numberStyle = .decimal
+                    formatter.maximumFractionDigits = 0
+                    self.inputPriceString = formatter.string(from: NSNumber(value: number)) ?? ""
+                } else if newValue.isEmpty {
+                    self.inputPriceString = ""
+                }
+            }
+        )
+    }
+    
     var body: some View {
         NavigationStack {
             ZStack {
@@ -60,16 +78,20 @@ struct HomeView: View {
         }
         .onAppear {
             appState.appEnteredHome()
-            inputPriceString = String(format: "%.0f", goldManager.currentPricePerChi)
-            if inputPriceString == "0" {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .decimal
+            formatter.maximumFractionDigits = 0
+            inputPriceString = formatter.string(from: NSNumber(value: goldManager.currentPricePerChi)) ?? ""
+            if goldManager.currentPricePerChi == 0 {
                 inputPriceString = ""
             }
         }
         .alert("Current Gold Price", isPresented: $appState.shouldShowPricePrompt, actions: {
-            TextField("e.g. 7500000", text: $inputPriceString)
+            TextField("e.g. 7,500,000", text: formattedPriceBinding)
                 .keyboardType(.decimalPad)
             Button("Save", action: {
-                if let price = Double(inputPriceString) {
+                let unformatted = inputPriceString.replacingOccurrences(of: ",", with: "")
+                if let price = Double(unformatted) {
                     goldManager.currentPricePerChi = price
                 }
             })
@@ -83,12 +105,32 @@ struct HomeView: View {
     
     private var headerSection: some View {
         HStack {
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Gold Calculator")
                     .font(.system(size: 24, weight: .bold, design: .rounded))
-                Text("Your Portfolio")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                
+                Button(action: {
+                    let formatter = NumberFormatter()
+                    formatter.numberStyle = .decimal
+                    formatter.maximumFractionDigits = 0
+                    inputPriceString = formatter.string(from: NSNumber(value: goldManager.currentPricePerChi)) ?? ""
+                    if goldManager.currentPricePerChi == 0 { inputPriceString = "" }
+                    appState.shouldShowPricePrompt = true
+                }) {
+                    HStack(spacing: 4) {
+                        Text("Market Price:")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        
+                        Text(currencyFormatter.string(from: NSNumber(value: goldManager.currentPricePerChi)) ?? "0 ₫")
+                            .font(.subheadline.bold())
+                            .foregroundColor(PastelColor.accent)
+                        
+                        Image(systemName: "pencil")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
             }
             
             Spacer()
